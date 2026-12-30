@@ -1,0 +1,14 @@
+# Blueprint Render: satu layanan untuk game dan server multiplayer. Belum diuji di Render.
+services:
+  - type: web
+    name: real-drive-3d
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 22.x

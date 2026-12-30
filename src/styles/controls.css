@@ -1,0 +1,96 @@
+/* Tombol sentuh */
+.touch-controls {
+  --button: clamp(70px, 22vmin, 96px);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.pad {
+  position: absolute;
+  bottom: calc(12px + var(--safe-bottom));
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.pad-steer {
+  left: calc(14px + var(--safe-left));
+}
+
+.pad-pedal {
+  right: calc(14px + var(--safe-right));
+}
+
+.touch-button {
+  pointer-events: none;
+  width: var(--button);
+  height: var(--button);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  touch-action: none;
+  background: rgba(225, 229, 238, 0.24);
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  border-radius: 22px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+  transition: transform 0.06s, background-color 0.06s;
+}
+
+.screen-hud.active .touch-button {
+  pointer-events: auto;
+}
+
+.touch-button svg {
+  width: 42%;
+  height: 42%;
+  fill: #fff;
+}
+
+.touch-gas {
+  height: calc(var(--button) * 1.25);
+  background: rgba(29, 185, 84, 0.66);
+  border-color: #7dffac;
+}
+
+.touch-brake {
+  background: rgba(224, 32, 27, 0.66);
+  border-color: #ff9a96;
+}
+
+.touch-button.pressed {
+  transform: scale(0.92);
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.touch-gas.pressed {
+  background: #1db954;
+  box-shadow: 0 0 22px rgba(29, 185, 84, 0.9);
+}
+
+.touch-brake.pressed {
+  background: #e0201b;
+  box-shadow: 0 0 22px rgba(224, 32, 27, 0.9);
+}
+
+@media (orientation: portrait) {
+  .touch-controls {
+    --button: clamp(68px, 20vmin, 96px);
+  }
+
+  .pad {
+    gap: 7px;
+  }
+
+  .pad-steer {
+    left: calc(9px + var(--safe-left));
+  }
+
+  .pad-pedal {
+    right: calc(9px + var(--safe-right));
+  }
+}
