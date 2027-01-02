@@ -45,9 +45,9 @@ export class FollowCamera {
     pz = z + (pz - z) * this.pull;
     // Saat ditarik mendekat, kamera naik sedikit agar mobil tetap terlihat.
     py = fromY + (py - fromY) * Math.max(this.pull, 0.5);
-    py = Math.max(py, this.collision.heightAt(px, pz) + 0.7);
+    py = Math.max(py, this.collision.heightAt(px, pz, y) + 0.7);
     this.camera.position.set(px, py, pz);
-    this.collision.clampCamera?.(this.camera.position);
+    this.collision.clampCamera?.(this.camera.position, car.render);
 
     const ahead = preset.lookAhead + Math.min(speed / 60, 1) * 3;
     this.camera.lookAt(x + Math.sin(yaw) * ahead, this.y + 1.05, z + Math.cos(yaw) * ahead);

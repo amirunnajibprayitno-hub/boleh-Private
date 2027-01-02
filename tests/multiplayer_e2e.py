@@ -197,6 +197,8 @@ async def main():
               await b.until("g.mp.stage === 'lobby' && g.mp.room.code === '%s'" % code))
         await a.tap(".screen-lobby [data-action='map']")
         await a.shot('06-pilih-map')
+        online_cards = await a.page.locator('.screen-maps.active .map-card:visible, .active .map-card:visible').count()
+        check('Pilih map online tidak menawarkan METROPOLIS', online_cards == 2, str(online_cards))
         await a.tap(".screen-maps [data-action='pick'][data-value='city']")
         check('Ganti peta oleh host tersinkron', await b.until("g.mp.room.mapId === 'city'"))
         await b.tap(".screen-lobby [data-action='ready']")

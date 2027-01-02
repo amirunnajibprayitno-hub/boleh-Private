@@ -191,7 +191,7 @@ async def main():
         check("Musik menu menghasilkan sinyal audio", level > 0.01, f"puncak {level:.3f}")
 
         await tap(".screen-menu [data-action='start']")
-        check("MULAI menampilkan pilihan mode", await page.locator(".screen-panel.active .mode-card").count() == 3)
+        check("MULAI menampilkan pilihan mode (termasuk Extreme Pursuit)", await page.locator(".screen-panel.active .mode-card").count() == 4)
         await shot("03-mode")
         await page.tap("[data-action='mode'][data-value='free']")
         check("Loading lalu Free Drive siap", await until("g.state.current === 'playing'", 120000))

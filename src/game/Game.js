@@ -29,6 +29,8 @@ import { MapSelect } from '../ui/MapSelect.js';
 import { MultiplayerController } from '../multiplayer/MultiplayerController.js';
 import { collideCars } from '../vehicle/collideCars.js';
 import { getMapRules } from '../../shared/maps.js';
+import { MegaBuilder } from '../world/mega/MegaBuilder.js';
+import { PursuitMode } from '../pursuit/PursuitMode.js';
 import { html } from '../ui/dom.js';
 import { GameState } from './GameState.js';
 import { GameLoop } from './GameLoop.js';
@@ -123,7 +125,13 @@ export class Game {
       onSettings: () => this.openSettings('menu'),
       onFullscreen: () => this.toggleFullscreen(),
       onMaps: () => this.mapSelect.open(this.data.selectedMap, (id) => this.selectMap(id)),
-      onMultiplayer: () => this.mp.openMenu()
+      onMultiplayer: () => this.mp.openMenu(),
+      onPursuit: () => {
+        this.data.mode = 'pursuit';
+        this.storage.save();
+        this.refreshMenu();
+        this.startSession('pursuit');
+      }
     });
     this.pauseMenu = new PauseMenu(root, {
       resume: () => this.resume(),
@@ -131,6 +139,7 @@ export class Game {
       garage: () => this.openGarage('pause'),
       settings: () => this.openSettings('pause'),
       lobby: () => this.mp.returnAll(),
+      surrender: () => this.surrender(),
       menu: () => this.toMenu()
     });
     this.results = new ResultScreen(root, {
@@ -161,6 +170,7 @@ export class Game {
       onBack: () => this.settingsUI.close()
     });
     this.mapSelect = new MapSelect(root);
+    this.pursuit = new PursuitMode(this);
     this.loading = new LoadingScreen(root);
     this.noticeNode = html('div', 'notice');
     root.appendChild(this.noticeNode);
@@ -309,6 +319,11 @@ export class Game {
 
   resetCar() {
     if (!this.controller || !this.state.is('playing')) return;
+    // Saat dikejar, reset tidak boleh menjadi cara kabur.
+    if (this.pursuit.active && this.car.physics.speed > 3.5) {
+      this.hud.toast('Reset hanya saat mobil hampir berhenti');
+      return;
+    }
     if (this.online && !this.online.allowReset()) {
       this.hud.toast('Tunggu sebentar sebelum reset lagi');
       return;
@@ -381,7 +396,8 @@ export class Game {
       this.mode = mode;
       this.online = online;
       this.overlayPause = false;
-      this.pauseMenu.configure({ online: !!online, host: !!online?.isHost });
+      this.pursuit.stop();
+      this.pauseMenu.configure({ online: !!online, host: !!online?.isHost, pursuit: mode === 'pursuit' });
       this.menu.hide();
       this.pauseMenu.hide();
       this.results.hide();
@@ -391,24 +407,32 @@ export class Game {
       this.loading.show();
       await wait(60);
 
-      await this.loadMap(online ? online.mapId : this.data.selectedMap,
-        (fraction, label) => this.loading.progress(fraction * 0.85, label));
+      let mapId = online ? online.mapId : this.data.selectedMap;
+      // Extreme Pursuit berlangsung di dunia terbuka METROPOLIS.
+      // Peta itu tidak punya lintasan balap: balapan memakai peta kota.
+      if (mode === 'pursuit') mapId = 'mega';
+      else if (MAPS[mapId].soloOnly && mode !== 'free') mapId = 'city';
+      await this.loadMap(mapId, (fraction, label) => this.loading.progress(fraction * 0.85, label));
       this.loading.progress(0.88, 'Menyiapkan mobil');
       await this.spawnCars(mode);
       if (online) await online.spawnRemotes();
       this.applySettings();
+      // Peta besar: bangun dulu wilayah di sekitar titik start.
+      await this.map.prime?.(this.car.physics.x, this.car.physics.z,
+        (fraction) => this.loading.progress(0.88 + fraction * 0.07, 'Memuat wilayah sekitar'));
 
       this.loading.progress(0.95, 'Menghangatkan grafis');
       await wait(30);
       this.race = this.createRace();
-      this.race.setup(mode, [
+      // Pengejaran tidak memakai checkpoint: RaceManager diam seperti Free Drive.
+      this.race.setup(mode === 'pursuit' ? 'free' : mode, [
         { name: 'Kamu', physics: this.car.physics, isPlayer: true, ...online?.localProgress() },
         ...(online ? online.racers() : this.rivals.map((r) => ({ name: r.name, physics: r.car.physics })))
       ], { external: !!online });
       const record = this.data.records[recordKey(this.mapId, mode)];
       this.hud.configure({
         mode: `${online && mode === 'free' ? 'FREE RIDE' : MODES[mode].name} · ${MAPS[this.mapId].name}`,
-        racing: mode !== 'free',
+        racing: mode !== 'free' && mode !== 'pursuit',
         hasRivals: mode === 'race',
         record: record ? RaceTimer.format(record.time) : ''
       });
@@ -417,15 +441,17 @@ export class Game {
       this.view = 'world';
       this.cameras.snap(this.car);
       this.time = 0;
+      if (mode === 'pursuit') this.pursuit.start(online);
       this.renderWorld(1, 1 / 60);
 
       this.loading.progress(1, 'Siap!');
       await wait(150);
       this.loading.hide();
       this.hud.show();
-      this.state.set(mode === 'free' ? 'playing' : 'countdown');
+      this.state.set(mode === 'free' || mode === 'pursuit' ? 'playing' : 'countdown');
       if (document.hidden) this.pause();
       if (mode === 'free') this.hud.toast('Selamat berkendara!');
+      if (mode === 'pursuit') this.pursuit.hud.banner('EXTREME PURSUIT', 'SURVIVE THE CHASE', '#e0201b');
       return true;
     } catch (error) {
       this.onFatal('Permainan gagal dimuat.', error);
@@ -443,7 +469,7 @@ export class Game {
   async loadMap(id, onProgress) {
     let map = this.maps[id];
     if (!map) {
-      map = id === 'mountain' ? new MountainBuilder() : new CityBuilder();
+      map = id === 'mountain' ? new MountainBuilder() : id === 'mega' ? new MegaBuilder() : new CityBuilder();
       await map.build(onProgress);
       this.maps[id] = map;
     }
@@ -480,8 +506,10 @@ export class Game {
       this.car = new Car(spec, gltf);
       this.scenes.world.add(this.car.group);
       this.controller = new CarController(this.car, this.input, this.map.collision, (type, message) => {
-        if (type === 'reset') this.online?.markReset();
-        else this.hud.toast(message);
+        if (type === 'reset') {
+          this.online?.markReset();
+          this.pursuit.session?.onReset();
+        } else this.hud.toast(message);
       });
     } else if (this.car.spec.id !== spec.id || this.car.spec.color !== spec.color) {
       this.car.setSpec(spec, gltf);
@@ -575,7 +603,8 @@ export class Game {
   }
 
   pause() {
-    if (!this.state.is('playing', 'countdown')) return;
+    // Ronde pengejaran yang sudah selesai langsung menuju layar hasil, tanpa menu jeda di atasnya.
+    if (!this.state.is('playing', 'countdown') || this.pursuit.session?.over) return;
     if (this.online) {
       // Dunia online tidak bisa dihentikan: menu tampil di atasnya dan mobil mengerem sendiri.
       this.overlayPause = true;
@@ -585,6 +614,7 @@ export class Game {
     }
     this.resumeState = this.state.current;
     this.state.set('paused');
+    this.pursuit.pause();
     this.input.releaseAll();
     this.audio.updateEngine(this.car.physics, 0, false);
     this.audio.updateAmbient(null);
@@ -605,6 +635,20 @@ export class Game {
     this.state.set(this.resumeState);
   }
 
+  surrender() {
+    this.resume();
+    this.pursuit.surrender();
+  }
+
+  // Layar hasil Extreme Pursuit menggantikan HUD.
+  showPursuitResult() {
+    this.state.set('results');
+    this.input.releaseAll();
+    this.hud.hide();
+    this.pauseMenu.hide();
+    this.settingsUI.close();
+  }
+
   toMenu() {
     if (this.online) {
       this.mp.leave();
@@ -617,6 +661,7 @@ export class Game {
   // Tutup dunia permainan dan kembali ke showroom (menu atau lobby ditampilkan pemanggil).
   leaveWorld() {
     this.state.set('menu');
+    this.pursuit.stop();
     this.race.stop();
     this.clearRivals();
     this.online?.clearRemotes();
@@ -667,6 +712,7 @@ export class Game {
     }
     if (impact > 4) this.audio.crash(impact);
 
+    this.pursuit.fixed(dt);
     this.race.step(dt);
     if (this.state.is('countdown') && !this.race.locked) this.state.set('playing');
   }
@@ -702,6 +748,7 @@ export class Game {
     this.scenes.updateHeadlight(car, this.lightsOn && this.renderer.quality.spotlight);
     if (this.marker.object.visible) this.marker.animate(this.time);
     this.updateHud(x, z, yaw, dt);
+    this.pursuit.render(alpha, dt);
     this.renderer.render(this.scenes.world, this.scenes.camera);
   }
 
@@ -750,7 +797,8 @@ export class Game {
       this.mapTimer = 0.07;
       this.hud.drawMap(
         this.car.render,
-        this.online ? this.online.minimapDots() : this.rivals.map((r) => r.car.render),
+        this.pursuit.active ? this.pursuit.minimapDots()
+          : this.online ? this.online.minimapDots() : this.rivals.map((r) => r.car.render),
         checkpoint,
         // Di pegunungan jalannya sendiri sudah menunjukkan rute.
         this.race.mode !== 'free' && this.mapId === 'city' ? this.rules.path : null,

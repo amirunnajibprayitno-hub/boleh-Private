@@ -595,3 +595,10 @@ input:focus {
     font-size: 16px;
   }
 }
+
+.mp-form .segments[hidden], .mp-fixed-map[hidden], .lobby-line .btn[hidden] { display: none; }
+.mp-fixed-map { font-size: 15px; letter-spacing: 1px; }
+
+/* Nama mode panjang dibagi dua baris agar muat di tombolnya. */
+.segments button[data-value='pursuit'],
+.lobby-line .segments button[data-value='free'] { padding: 0 3px; font-size: 12px; line-height: 1; }

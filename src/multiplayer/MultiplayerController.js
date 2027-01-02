@@ -14,6 +14,9 @@ const STORAGE_KEY = 'rd3d.multiplayer';
 const SEND_INTERVAL = 1 / LIMITS.sendHz;
 const RESET_COOLDOWN_MS = 3100;
 const round = (v, digits = 2) => Number(v.toFixed(digits));
+const PURSUIT_EVENTS = [
+  S.pursuitState, S.pursuitLevel, S.pursuitDrop, S.pursuitDropGone, S.pursuitUnits, S.pursuitOver, S.pursuitFinished
+];
 
 // Halaman claude.ai tidak boleh tersambung ke server luar.
 export const isSandboxed = () =>
@@ -35,6 +38,7 @@ export class MultiplayerController {
     this.resetFlags = 0;
     this.slowCount = 0;
     this.lite = false;
+    this.queue = []; // kejadian pengejaran yang datang saat dunia masih dimuat
     this.serverOverride = '';
     this.feed = new Feed(root);
     this.menu = new MultiplayerMenu(root, {
@@ -48,7 +52,7 @@ export class MultiplayerController {
       onStart: () => this.action(C.startRace),
       onCar: (step) => this.cycleCar(step),
       onColor: (color) => this.chooseColor(color),
-      onMap: () => this.game.mapSelect.open(this.room.mapId, (mapId) => this.action(C.selectMap, { mapId })),
+      onMap: () => this.game.mapSelect.open(this.room.mapId, (mapId) => this.action(C.selectMap, { mapId }), { online: true }),
       onMode: (mode) => this.action(C.updateSettings, { mode }),
       onMax: (maxPlayers) => this.action(C.updateSettings, { maxPlayers }),
       onKick: (playerId) => this.action(C.kickPlayer, { playerId }),
@@ -77,6 +81,7 @@ export class MultiplayerController {
     net.on(S.raceFinished, (data) => this.onRaceFinished(data));
     net.on(S.correction, (pose) => this.onCorrection(pose));
     net.on(S.connectionError, (data) => this.onRemoved(data));
+    for (const event of PURSUIT_EVENTS) net.on(event, (data) => this.onPursuit(event, data));
   }
 
   get isHost() {
@@ -428,7 +433,9 @@ export class MultiplayerController {
     this.room = room;
     if (previous) this.announce(previous, room);
     if (this.stage === 'lobby') this.renderLobby();
-    if (this.game.online === this) this.game.pauseMenu.configure({ online: true, host: this.isHost });
+    if (this.game.online === this) {
+      this.game.pauseMenu.configure({ online: true, host: this.isHost, pursuit: this.game.mode === 'pursuit' });
+    }
     // Host membawa semua kembali ke lobby (misalnya mengakhiri FREE RIDE).
     if (this.stage === 'race' && room.status === 'lobby') this.toLobby();
   }
@@ -460,6 +467,7 @@ export class MultiplayerController {
     const why = { kicked: 'dikeluarkan', timeout: 'terputus dan dihapus dari room' }[reason] ?? 'keluar';
     this.feed.add(`${name} ${why}`);
     this.removeRemote(id);
+    this.game.pursuit.view?.setRemoteUnits(id, []);
   }
 
   // ---- Permainan ---------------------------------------------------------------
@@ -480,6 +488,7 @@ export class MultiplayerController {
     }
     this.stage = 'loading';
     this.pendingResults = null;
+    this.queue = [];
     this.removedMessage = '';
     this.serverProgress = { next: mine.next, finishTime: mine.finishTime };
     this.finished = mine.finishTime !== null;
@@ -502,9 +511,28 @@ export class MultiplayerController {
       this.game.race.timer.seconds = mine.finishTime / 1000;
     }
     if (this.session !== session) return this.toLobby();
+    this.startPursuit(session);
     await this.net.request(C.loaded, { sessionId: session.sessionId });
     if (this.pendingResults) this.showResults(this.pendingResults);
     else if (this.stage === 'race' && this.room?.status === 'lobby') this.toLobby();
+  }
+
+  startPursuit(session) {
+    const online = this.game.pursuit.online;
+    if (!online) return;
+    online.restore(session.pursuit);
+    for (const [event, data] of this.queue.splice(0)) this.onPursuit(event, data);
+  }
+
+  onPursuit(event, data) {
+    if (this.stage === 'loading') {
+      this.queue.push([event, data]);
+      return;
+    }
+    if (this.stage !== 'race' && this.stage !== 'results') return;
+    // Setelah hasil akhir, layar hasil tetap tampil walau room sudah kembali ke lobby.
+    if (event === S.pursuitFinished && data.sessionId === this.session?.sessionId) this.stage = 'results';
+    this.game.pursuit.online?.handle(event, data);
   }
 
   // Data pemain lokal untuk penempatan mobil.
@@ -573,6 +601,7 @@ export class MultiplayerController {
       }
       this.onProgress(info);
     }
+    this.game.pursuit.online?.restore(session.pursuit);
   }
 
   onCountdown({ sessionId, startAt }) {
@@ -620,8 +649,19 @@ export class MultiplayerController {
   // Satu langkah fisika: tabrakan dengan mobil lain dan kiriman posisi.
   fixed(dt) {
     const physics = this.game.car.physics;
+    const { session, online } = this.game.pursuit;
     let impact = 0;
-    for (const remote of this.remotes.values()) impact = Math.max(impact, collideCars(physics, remote.physics));
+    for (const remote of this.remotes.values()) {
+      // Ghost menembus mobil lain; pemain yang sudah gugur tidak menghalangi.
+      if (session?.powerups.has('ghost') || online?.isOut(remote.id)) continue;
+      const hit = collideCars(physics, remote.physics);
+      if (hit > 1.5) {
+        session?.bump(hit, {
+          x: (physics.x + remote.physics.x) / 2, y: physics.y, z: (physics.z + remote.physics.z) / 2
+        });
+      }
+      impact = Math.max(impact, hit);
+    }
     this.sendTimer += dt;
     if (this.sendTimer >= SEND_INTERVAL) {
       this.sendTimer -= SEND_INTERVAL;
@@ -717,8 +757,12 @@ export class MultiplayerController {
     this.hudTimer -= dt;
     if (dt > 0 && this.hudTimer > 0) return;
     this.hudTimer = 0.25;
-    const { race, hud } = this.game;
+    const { race, hud, pursuit } = this.game;
     hud.setNet(this.net.status, this.net.ping);
+    if (pursuit.online) {
+      pursuit.online.refresh(); // papan skor pengejaran menggantikan daftar pemain
+      return;
+    }
     const connected = new Map(this.room?.players.map((p) => [p.id, p.connected]));
     const list = race.mode === 'race' ? race.standings() : [race.player, ...race.racers.filter((r) => !r.isPlayer)];
     hud.setStandings(list.filter(Boolean).map((r) => ({

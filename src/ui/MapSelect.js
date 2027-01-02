@@ -3,9 +3,11 @@ import { createScreen, bindActions, setActive } from './dom.js';
 import { MAPS } from '../world/MapCatalog.js';
 import cityPreview from '../assets/map-city.jpg';
 import mountainPreview from '../assets/map-mountain.jpg';
+import megaPreview from '../assets/map-mega.jpg';
 
-const PREVIEWS = { city: cityPreview, mountain: mountainPreview };
+const PREVIEWS = { city: cityPreview, mountain: mountainPreview, mega: megaPreview };
 const SOLO_MODES = 'Free Drive · Time Trial · Race AI · Multiplayer';
+const OPEN_WORLD_MODES = 'Dunia terbuka · Free Drive · Extreme Pursuit';
 
 export class MapSelect {
   constructor(root) {
@@ -19,7 +21,7 @@ export class MapSelect {
               <div>
                 <b>${map.name}</b>
                 <p>${map.description}</p>
-                <small>${map.checkpoints} checkpoint · ${SOLO_MODES}</small>
+                <small>${map.soloOnly ? OPEN_WORLD_MODES : `${map.checkpoints} checkpoint · ${SOLO_MODES}`}</small>
               </div>
               <button class="btn" data-action="pick" data-value="${id}">PILIH MAP</button>
             </article>`).join('')}
@@ -35,9 +37,11 @@ export class MapSelect {
     });
   }
 
-  open(selected, onPick) {
+  // `online` menyembunyikan peta yang belum mendukung multiplayer.
+  open(selected, onPick, { online = false } = {}) {
     this.onPick = onPick;
     for (const card of this.element.querySelectorAll('.map-card')) {
+      card.hidden = online && !!MAPS[card.dataset.map].soloOnly;
       const current = card.dataset.map === selected;
       card.classList.toggle('selected', current);
       const button = card.querySelector('button');

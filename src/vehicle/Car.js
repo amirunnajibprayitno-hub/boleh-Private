@@ -30,8 +30,8 @@ export class Car {
     this.updateVisual(1, 0);
   }
 
-  place(x, z, yaw, world) {
-    this.physics.reset(x, z, yaw, world);
+  place(x, z, yaw, world, y = 0) {
+    this.physics.reset(x, z, yaw, world, y);
     this.savePrevious();
     this.updateVisual(1, 0);
   }

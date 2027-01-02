@@ -1,10 +1,15 @@
 // Tabrakan antar mobil: tiga lingkaran per mobil, impuls sesuai bobot.
 // Mobil dengan `fixed: true` (pemain jarak jauh) tidak ikut terdorong di perangkat ini.
+// Kendaraan panjang (bus, truk) boleh memberi `offsets` sendiri.
+const OFFSETS = [1.35, 0, -1.35];
+
 export function collideCars(a, b) {
-  if ((a.x - b.x) ** 2 + (a.z - b.z) ** 2 > 36) return 0;
+  // Beda tinggi: mobil di jalan layang tidak menabrak mobil di bawahnya.
+  const reach = a.offsets || b.offsets ? 100 : 36;
+  if ((a.x - b.x) ** 2 + (a.z - b.z) ** 2 > reach || Math.abs((a.y ?? 0) - (b.y ?? 0)) > 2) return 0;
   let best = null;
-  for (const oa of [1.35, 0, -1.35]) {
-    for (const ob of [1.35, 0, -1.35]) {
+  for (const oa of a.offsets ?? OFFSETS) {
+    for (const ob of b.offsets ?? OFFSETS) {
       const dx = a.x + Math.sin(a.yaw) * oa - (b.x + Math.sin(b.yaw) * ob);
       const dz = a.z + Math.cos(a.yaw) * oa - (b.z + Math.cos(b.yaw) * ob);
       const dist = Math.hypot(dx, dz);

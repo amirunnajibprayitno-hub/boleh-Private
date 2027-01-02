@@ -143,7 +143,10 @@ export class LobbyUI {
       list.append(item);
     }
 
-    q('[data-map]').textContent = MAPS[room.mapId]?.name ?? room.mapId;
+    // Extreme Pursuit selalu berlangsung di METROPOLIS.
+    const pursuit = room.mode === 'pursuit';
+    q('[data-map]').textContent = pursuit ? MAPS.mega.name : MAPS[room.mapId]?.name ?? room.mapId;
+    q('[data-action="map"]').hidden = pursuit;
     q('[data-max]').textContent = room.maxPlayers;
     q('[data-car]').textContent = carName(this.me?.carId);
     for (const button of this.element.querySelectorAll('[data-action="mode"]')) {
@@ -175,5 +178,8 @@ export class LobbyUI {
     q('.lobby-hint').textContent = isHost
       ? blocker || 'Semua siap. Tekan START GAME.'
       : this.me?.ready ? 'Menunggu HOST memulai…' : 'Tekan READY bila sudah siap.';
+    if (pursuit && isHost && !blocker && room.players.length < LIMITS.minPlayers) {
+      q('.lobby-hint').textContent = 'Bisa mulai sendiri, atau bagikan kode room (sampai 8 pemain).';
+    }
   }
 }

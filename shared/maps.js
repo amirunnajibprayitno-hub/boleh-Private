@@ -42,7 +42,18 @@ function mountainPath() {
 
 const CACHE = new Map();
 
+// Metropolis hanya untuk jelajah bebas dan Extreme Pursuit: tanpa checkpoint maupun jalur balap.
+const megaRules = () => ({
+  id: 'mega', checkpoints: [], path: null,
+  grid: Array.from({ length: GRID_SLOTS }, (_, i) => ({ x: i % 2 ? 2.5 : 7.5, z: -150 - Math.floor(i / 2) * 9, yaw: 0 })),
+  start: { x: 5, z: -150, yaw: 0 }, bound: 3992, length: 0
+});
+
 export function getMapRules(id) {
+  if (id === 'mega') {
+    if (!CACHE.has(id)) CACHE.set(id, megaRules());
+    return CACHE.get(id);
+  }
   const key = id === 'mountain' ? 'mountain' : 'city';
   if (!CACHE.has(key)) {
     CACHE.set(key, key === 'city'

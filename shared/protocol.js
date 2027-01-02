@@ -1,5 +1,5 @@
 // Kesepakatan klien ↔ server: nama event, batasan, dan normalisasi input.
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 export const LIMITS = {
   minPlayers: 2,
@@ -15,7 +15,11 @@ export const LIMITS = {
 };
 
 export const ROOM_CODE = /^RD\d{4}$/;
-export const MULTI_MODES = { race: 'RACE', free: 'FREE RIDE' };
+export const MULTI_MODES = { race: 'RACE', free: 'FREE RIDE', pursuit: 'EXTREME PURSUIT' };
+// Urutan kode status pemain pada snapshot Extreme Pursuit.
+// Satu pertandingan pengejaran berakhir setelah `seconds`; hampir diam selama `idle` dianggap tertangkap.
+export const PURSUIT_LIMITS = { seconds: 600, idle: 30 };
+export const PURSUIT_STATUS = ['alive', 'wrecked', 'caught', 'surrender', 'left', 'timeup', 'ended'];
 export const CAR_COLORS = [0xc8141c, 0x1554d8, 0x0e0f12, 0xf2bd00, 0xe9ecef, 0x1f9d55, 0x8b2fc9, 0xff6a13];
 export const REWARDS = [300, 180, 120, 60];
 export const rewardFor = (position) => REWARDS[position - 1] ?? 40;
@@ -36,7 +40,12 @@ export const C = {
   playerInput: 'playerInput', // keadaan mobil hasil input pemain
   returnToLobby: 'returnToLobby',
   timeSync: 'timeSync',
-  serverStatus: 'serverStatus'
+  serverStatus: 'serverStatus',
+  pursuitEvent: 'pursuitEvent', // aksi berpoin; server yang menghitung skornya
+  pursuitPickup: 'pursuitPickup',
+  pursuitEnd: 'pursuitEnd', // mobil hancur / tertangkap / menyerah
+  pursuitUnits: 'pursuitUnits', // posisi ringkas pengejar terdekat, diteruskan ke pemain lain
+  leaderboard: 'leaderboard'
 };
 
 // Server → klien.
@@ -53,7 +62,14 @@ export const S = {
   raceFinished: 'raceFinished',
   correction: 'correction',
   connectionError: 'connectionError',
-  reconnectAccepted: 'reconnectAccepted'
+  reconnectAccepted: 'reconnectAccepted',
+  pursuitState: 'pursuitState', // skor, waktu, tingkat, dan status semua pemain
+  pursuitLevel: 'pursuitLevel',
+  pursuitDrop: 'pursuitDrop',
+  pursuitDropGone: 'pursuitDropGone',
+  pursuitUnits: 'pursuitUnits',
+  pursuitOver: 'pursuitOver', // ronde satu pemain selesai
+  pursuitFinished: 'pursuitFinished' // semua selesai: peringkat akhir
 };
 
 export const ERRORS = {

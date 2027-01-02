@@ -185,13 +185,15 @@ export class HUD {
       if (closed) ctx.closePath();
     };
     ctx.fillStyle = '#1f6f94';
-    for (const polygon of minimap.water) {
+    // Peta besar hanya memberikan jalan di sekitar pemain.
+    const near = minimap.query?.(player.x, player.z, size / 2 / scale + 60) ?? minimap;
+    for (const polygon of near.water) {
       trace(polygon, true);
       ctx.fill();
     }
     ctx.strokeStyle = '#6b707c';
     ctx.lineJoin = 'round';
-    for (const road of minimap.roads) {
+    for (const road of near.roads) {
       ctx.lineWidth = road.width;
       trace(road.points, road.closed);
       ctx.stroke();
@@ -209,11 +211,13 @@ export class HUD {
       ctx.fill();
     };
     const finish = minimap.finish;
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(-finish.x - 6, -finish.z - 6, 12, 12);
-    ctx.fillStyle = '#111';
-    ctx.fillRect(-finish.x - 6, -finish.z - 6, 6, 6);
-    ctx.fillRect(-finish.x, -finish.z, 6, 6);
+    if (finish) {
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(-finish.x - 6, -finish.z - 6, 12, 12);
+      ctx.fillStyle = '#111';
+      ctx.fillRect(-finish.x - 6, -finish.z - 6, 6, 6);
+      ctx.fillRect(-finish.x, -finish.z, 6, 6);
+    }
     if (checkpoint) {
       // Checkpoint di luar jangkauan ditempel di tepi lingkaran supaya arahnya tetap terlihat.
       const limit = (half * 0.74) / scale;
@@ -222,7 +226,14 @@ export class HUD {
       dot(player.x + (checkpoint.x - player.x) * k, player.z + (checkpoint.z - player.z) * k,
         checkpoint.finish ? '#38e07b' : '#ffd21f', 8);
     }
-    for (const other of others) dot(other.x, other.z, other.color || '#4aa3ff', 5.5);
+    const reach = (half * 0.74) / scale;
+    for (const other of others) {
+      // Penanda penting di luar jangkauan ditempel di tepi lingkaran.
+      const distance = Math.hypot(other.x - player.x, other.z - player.z);
+      const k = other.edge && distance > reach ? reach / distance : 1;
+      dot(player.x + (other.x - player.x) * k, player.z + (other.z - player.z) * k, other.color || '#4aa3ff',
+        (other.radius ?? 5.5) * (k < 1 ? 0.75 : 1));
+    }
     ctx.restore();
 
     ctx.save();

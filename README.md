@@ -3,8 +3,10 @@
 **Ultimate Urban Racing Experience** — game balap dan jelajah 3D untuk browser Android
 (Three.js + Vite), dengan multiplayer online lewat server Node.js + Socket.IO milik sendiri.
 
-- Peta **City Racing** dan **Mountain Lake** (lingkar danau pegunungan 2,5 km).
-- Mode **Free Drive**, **Time Trial**, **Race** lawan AI, dan **Multiplayer** (Race / Free Ride, maks. 8 pemain).
+- Peta **City Racing**, **Mountain Lake** (lingkar danau pegunungan 2,5 km), dan
+  **METROPOLIS** (dunia terbuka 8 × 8 km).
+- Mode **Free Drive**, **Time Trial**, **Race** lawan AI, **Extreme Pursuit** (kejar-kejaran),
+  dan **Multiplayer** (Race / Free Ride / Extreme Pursuit, maks. 8 pemain).
 
 > Multiplayer lewat internet baru bisa dipakai setelah servernya dipasang di hosting
 > (lihat [Memasang di internet](#memasang-di-internet)). Tanpa itu, multiplayer hanya
@@ -53,6 +55,30 @@ dipakai dari berkas yang dibuka langsung).
   baru. Race multiplayer memberi 300 / 180 / 120 / 60 (posisi 5 ke bawah 40) kepada yang
   finish, bila sedikitnya dua pemain ikut start. Koin belum bisa dibelanjakan.
 
+## Extreme Pursuit
+
+Bertahan selama mungkin dikejar di METROPOLIS. Bisa sendiri (tombol di menu utama) atau
+online sampai 8 pemain (room dengan mode Extreme Pursuit).
+
+- **Delapan distrik:** Downtown, Perumahan, Kawasan Industri, Taman Hijau, Pelabuhan,
+  Persawahan, Pinggiran Kota, Pedesaan. Peta METROPOLIS juga bisa dijelajahi di Free Drive.
+- **Tingkat ancaman:** L1 POLICE → L2 FBI → L3 MILITARY → L4 ALIEN. Naik dari waktu bertahan,
+  skor, lolos, dan near miss (tiap tingkat punya waktu minimum).
+- **Skor:** bertahan 10 per detik, drift (tidak dihitung bila hanya berputar di tempat), near
+  miss, lompatan, lolos, dan kecepatan tinggi. Combo x1–x5 putus bila lama tanpa aksi atau
+  menabrak keras.
+- **10 item dari langit:** Double Points, Double Speed, Freeze, Shield, Repair, Nitro, Magnet,
+  Ghost, Slow Motion, Escape Radar. Item sejenis tidak menumpuk.
+- **Selesai** bila mobil hancur, tertangkap, atau menyerah. Online: batas 10 menit, dan hampir
+  diam 30 detik (termasuk pindah aplikasi) dianggap tertangkap.
+
+Semua angka bisa diatur di `src/pursuit/config.js`.
+
+**Online:** server memegang skor, tingkat ancaman, penjatuhan dan pengambilan item (hanya satu
+pemain yang mendapat), status pemain, peringkat pertandingan, dan papan skor. Fisika mobil,
+pengejar, lalu lintas, dan kerusakan disimulasikan di HP masing-masing: pengejar teman terlihat
+tetapi tidak bisa menabrakmu, dan lalu lintas berbeda di tiap HP.
+
 ## Multiplayer
 
 1. Semua pemain membuka game dari alamat server yang sama, lalu memilih **MULTIPLAYER**.
@@ -60,7 +86,7 @@ dipakai dari berkas yang dibuka langsung).
 3. Bagikan kode (mis. `RD7284`) dengan **SALIN KODE** atau **BAGIKAN**.
 4. Teman: isi nama → **JOIN ROOM** → masukkan kode → **GABUNG**.
 5. Pilih mobil dan warna, tekan **READY**. Setelah semua siap, host menekan **START GAME**
-   (mode Race butuh minimal dua pemain).
+   (mode Race butuh minimal dua pemain). Extreme Pursuit selalu di METROPOLIS.
 
 - Koneksi yang putus dipertahankan 30 detik. Muat ulang halaman di HP yang sama memulihkan
   sesi. Bila host keluar, host pindah ke pemain lain.
@@ -117,6 +143,10 @@ Halaman HTTPS hanya bisa tersambung ke server HTTPS/WSS.
 | `CLIENT_ORIGIN` | server | kosong | Asal halaman game yang diizinkan; `*` = semua |
 | `NODE_ENV` | server | kosong | `production`: tanpa `CLIENT_ORIGIN` hanya asal yang sama |
 | `VITE_SERVER_URL` | saat build | kosong | Alamat server yang ditanam ke dalam game |
+| `LEADERBOARD_FILE` | server | `server/data/leaderboard.json` | Berkas papan skor Extreme Pursuit |
+
+Di hosting berdisk sementara (termasuk paket gratis Render) papan skor hilang saat server
+dimulai ulang, di-deploy ulang, atau tertidur. Butuh disk permanen bila ingin disimpan.
 
 Tidak ada kata sandi atau kunci rahasia di kode maupun pengaturan.
 
@@ -129,10 +159,13 @@ Tidak ada kata sandi atau kunci rahasia di kode maupun pengaturan.
   tidak dipercaya.
 - Batas laju pesan, ukuran paket 4 KB, pembatasan tebakan kode, dan token sesi untuk
   menyambung kembali.
-- Server tidak menyimpan data apa pun ke disk.
+- Extreme Pursuit: poin tiap aksi dihitung ulang dan dibatasi laju serta kewajarannya; item
+  hanya bisa diambil dari jarak dekat; papan skor hanya diisi dari hitungan server.
+- Yang disimpan ke disk hanya papan skor: nama pemain, skor, lama bertahan, tingkat, tanggal.
 
 Ini pemeriksaan kewajaran, **bukan anti-cheat sempurna**: klien yang dimodifikasi masih bisa
-mengemudi sempurna dalam batas kecepatan mobil. Koin disimpan di perangkat pemain.
+mengemudi sempurna dalam batas kecepatan mobil. Di Extreme Pursuit, "hancur" dan
+"tertangkap pengejar" dilaporkan oleh HP pemain. Koin disimpan di perangkat pemain.
 
 ## Struktur
 
@@ -143,9 +176,10 @@ src/
   vehicle/       katalog, model, fisika, kontrol, tabrakan antarmobil
   world/         kota, Mountain Lake (lintasan, medan, air, dekorasi), lingkungan, collision
   camera/  controls/  racing/  ui/  styles/
+  pursuit/       Extreme Pursuit: skor, ancaman, pengejar, item, lalu lintas, HUD
   net/           koneksi Socket.IO dan interpolasi posisi
   multiplayer/   room, lobby, mobil pemain lain
-server/          Socket.IO: room, pemain, balapan, validasi
+server/          Socket.IO: room, pemain, balapan, pengejaran, validasi, papan skor
 shared/          aturan yang dipakai klien dan server (lintasan, checkpoint, protokol)
 tests/           uji Node dan uji browser Playwright
 ```
@@ -167,12 +201,13 @@ Jika HP terasa berat, pilih LOW. Antialias baru berubah setelah halaman dimuat u
 ## Pengujian
 
 ```bash
-npm test                       # 28 uji: fisika, checkpoint, AI, peta gunung, interpolasi, server
-npm run build && npm start &   # untuk tiga uji browser di bawah
+npm test                       # 53 uji: fisika, checkpoint, AI, peta, pengejaran, server
+npm run build && npm start &   # untuk tiga uji browser pertama di bawah
 pip install playwright && playwright install chromium
 python tests/e2e.py http://localhost:3001/               # fitur lama, sentuh, multitouch
 python tests/e2e_mountain.py http://localhost:3001/      # Mountain Lake
 python tests/multiplayer_e2e.py http://localhost:3001    # dua pemain di dua browser
+python tests/pursuit_e2e.py                              # Extreme Pursuit online, dua browser
 ```
 
 Uji otomatis berjalan di Chromium desktop yang meniru HP, dengan grafis perangkat lunak.
@@ -184,11 +219,14 @@ Uji otomatis berjalan di Chromium desktop yang meniru HP, dengan grafis perangka
 - [ ] Cek suara mesin, rem, tabrakan, suara alam, dan musik menu.
 - [ ] Dua HP: CREATE ROOM dan JOIN ROOM, balapan sampai finish.
 - [ ] Matikan Wi-Fi salah satu HP beberapa detik, lalu nyalakan lagi.
+- [ ] Extreme Pursuit sampai L4 ALIEN: cek FPS, panas HP, dan ukuran tombol serta HUD.
 
 ## Batasan yang diketahui
 
 - Model bergaya low-poly prosedural; fisika arcade (mobil tidak bisa terbalik).
-- AI mengikuti lintasan dan tidak menghindari mobil lain secara aktif.
+- AI balap mengikuti lintasan dan tidak menghindari mobil lain secara aktif.
+- Extreme Pursuit memakai model prosedural (kendaraan, piring terbang, item) dan suara sintesis.
+  Level tinggi dengan banyak pemain berdekatan belum diukur FPS-nya.
 - Room disimpan di memori satu proses server: hilang bila server dimulai ulang.
 - Tidak ada akun maupun daftar teman; bermain bersama lewat kode room.
 - Layar penuh dan kunci orientasi bergantung pada izin browser.

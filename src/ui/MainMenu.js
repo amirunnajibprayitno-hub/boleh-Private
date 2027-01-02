@@ -4,11 +4,12 @@ import { MAPS, recordKey } from '../world/MapCatalog.js';
 export const MODES = {
   free: { name: 'FREE DRIVE', description: 'Jelajahi peta bebas tanpa batas waktu.' },
   timetrial: { name: 'TIME TRIAL', description: 'Lewati 11 checkpoint secepat mungkin dan pecahkan rekor.' },
-  race: { name: 'RACE', description: 'Balapan satu putaran melawan 3 mobil AI.' }
+  race: { name: 'RACE', description: 'Balapan satu putaran melawan 3 mobil AI.' },
+  pursuit: { name: 'EXTREME PURSUIT', description: 'Bertahan dari polisi, FBI, militer, dan alien. Raih skor setinggi mungkin.' }
 };
 
 export class MainMenu {
-  constructor(root, { onStart, onGarage, onMode, onSettings, onFullscreen, onMaps, onMultiplayer }) {
+  constructor(root, { onStart, onGarage, onMode, onSettings, onFullscreen, onMaps, onMultiplayer, onPursuit }) {
     this.startAfterMode = false;
     this.element = createScreen(root, 'menu', `
       <header class="menu-top">
@@ -21,6 +22,7 @@ export class MainMenu {
         <p class="tagline">ULTIMATE URBAN RACING EXPERIENCE</p>
         <nav>
           <button class="btn primary big" data-action="start">MULAI<small data-mode-label></small></button>
+          <button class="btn pursuit" data-action="pursuit">EXTREME PURSUIT</button>
           <button class="btn" data-action="garage">GARASI</button>
           <button class="btn" data-action="modes">PILIH MODE</button>
           <button class="btn" data-action="maps">PILIH MAP</button>
@@ -51,6 +53,8 @@ export class MainMenu {
           <p>Tombol atas: jeda, ganti kamera, reset mobil, dan lampu.</p>
           <h3>Keyboard</h3>
           <p>WASD / panah, C kamera, R reset, L lampu, P jeda.</p>
+          <h3>Extreme Pursuit</h3>
+          <p>Bertahan selama mungkin. Skor dari waktu, drift (rem + belok, boleh sambil gas), nyaris menabrak, lompatan, ngebut, dan lolos dari pengejar. Aksi beruntun menaikkan combo sampai x5. Ambil kiriman dari langit (titik kuning di peta mini). Berhenti di dekat pengejar berarti tertangkap.</p>
           <h3>Balapan</h3>
           <p>Ikuti pilar oranye dan panah penunjuk secara berurutan. Pilar hijau adalah garis finish. Koin didapat setiap kali finish.</p>
           <h3>Tentang</h3>
@@ -61,6 +65,7 @@ export class MainMenu {
 
     bindActions(this.element, {
       start: () => onStart(),
+      pursuit: () => onPursuit(),
       garage: () => onGarage(),
       modes: () => this.openModes(false),
       settings: () => onSettings(),
@@ -85,13 +90,17 @@ export class MainMenu {
     setActive(this.modePanel, true);
   }
 
-  refresh({ coins, mode, records, selectedMap }, format) {
+  refresh({ coins, mode, records, selectedMap, pursuit }, format) {
     this.element.querySelector('[data-coins]').textContent = coins.toLocaleString('id-ID');
-    const map = MAPS[selectedMap].name;
+    // Extreme Pursuit selalu dimainkan di METROPOLIS.
+    const map = MAPS[mode === 'pursuit' ? 'mega' : selectedMap].name;
     this.element.querySelector('[data-mode-label]').textContent = mode ? `${MODES[mode].name} · ${map}` : `PILIH MODE · ${map}`;
     for (const node of this.modePanel.querySelectorAll('[data-record]')) {
       const record = records[recordKey(selectedMap, node.dataset.record)];
       node.textContent = record ? `Rekor: ${format(record.time)}` : '';
+      if (node.dataset.record === 'pursuit' && pursuit.score) {
+        node.textContent = `Skor tertinggi: ${Math.floor(pursuit.score).toLocaleString('id-ID')}`;
+      }
     }
     for (const card of this.modePanel.querySelectorAll('.mode-card')) {
       card.classList.toggle('selected', card.dataset.value === mode);

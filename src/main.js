@@ -3,6 +3,7 @@ import './styles/menu.css';
 import './styles/game.css';
 import './styles/controls.css';
 import './styles/multiplayer.css';
+import './styles/pursuit.css';
 import { Game } from './game/Game.js';
 import { AIController } from './racing/AIController.js';
 

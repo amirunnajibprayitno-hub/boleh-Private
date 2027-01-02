@@ -10,6 +10,8 @@ import { Server } from 'socket.io';
 import { C, S, ERRORS, LIMITS, PROTOCOL_VERSION } from '../shared/protocol.js';
 import { RoomManager } from './socket/roomManager.js';
 import { GameManager } from './socket/gameManager.js';
+import { Leaderboard } from './pursuit/leaderboard.js';
+import { megaWorld } from './pursuit/match.js';
 import { publicPlayer, verifyToken } from './socket/playerManager.js';
 import { isObject, isCarId, isColor, isMapId, isMode, isMaxPlayers, parseCreate, parseJoin } from './validation/roomValidation.js';
 
@@ -19,6 +21,7 @@ const MIME = {
   '.woff2': 'font/woff2', '.woff': 'font/woff', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json'
 };
 const DEFAULT_DIST = fileURLToPath(new URL('../dist', import.meta.url));
+const DEFAULT_LEADERBOARD = fileURLToPath(new URL('./data/leaderboard.json', import.meta.url));
 
 // Batas laju sederhana (token bucket).
 function createBucket(perSecond, burst) {
@@ -38,8 +41,11 @@ export function createGameServer({
   clientOrigin = process.env.CLIENT_ORIGIN,
   production = process.env.NODE_ENV === 'production',
   distDir = DEFAULT_DIST,
-  timings = {}
+  timings = {},
+  leaderboardFile = null,
+  pursuitRules = {}
 } = {}) {
+  const leaderboard = new Leaderboard(leaderboardFile);
   const limits = { ...LIMITS, ...timings };
   const allowed = String(clientOrigin || '').split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean);
   const rooms = new RoomManager();
@@ -62,6 +68,14 @@ export function createGameServer({
   const httpServer = createServer(async (request, response) => {
     const path = request.url.split('?')[0];
     response.setHeader('X-Content-Type-Options', 'nosniff');
+    if (path === '/leaderboard') {
+      if (originAllowed(request) && request.headers.origin) {
+        response.setHeader('Access-Control-Allow-Origin', request.headers.origin);
+      }
+      response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      response.end(JSON.stringify({ entries: leaderboard.top() }));
+      return;
+    }
     if (path === '/health') {
       if (originAllowed(request) && request.headers.origin) {
         response.setHeader('Access-Control-Allow-Origin', request.headers.origin);
@@ -95,7 +109,7 @@ export function createGameServer({
   });
 
   const broadcastRoom = (room) => io.to(room.code).emit(S.roomUpdated, rooms.snapshot(room));
-  const games = new GameManager(io, { timings, broadcastRoom });
+  const games = new GameManager(io, { timings, broadcastRoom, leaderboard, pursuitRules });
 
   // Keluarkan pemain dari room (keluar sendiri, ditendang, atau masa tunggu habis).
   function removePlayer(room, playerId, reason) {
@@ -104,7 +118,8 @@ export function createGameServer({
     if (!player || !rooms.get(room.code)) return;
     io.to(room.code).emit(S.playerLeft, { id: player.id, name: player.name, reason, newHostId: wasHost ? room.hostId : null });
     broadcastRoom(room);
-    games.checkEnd(room, Date.now());
+    games.removeFromMatch(room, player.id);
+    if (room.session) games.checkEnd(room, Date.now());
   }
 
   io.on('connection', (socket) => {
@@ -113,7 +128,9 @@ export function createGameServer({
       action: createBucket(8, 16),
       entry: createBucket(0.5, 6),
       state: createBucket(30, 60),
-      sync: createBucket(5, 15)
+      sync: createBucket(5, 15),
+      event: createBucket(10, 25),
+      units: createBucket(6, 12)
     };
     let session = null; // { code, playerId }
 
@@ -130,7 +147,7 @@ export function createGameServer({
         const reply = typeof ack === 'function' ? ack : () => {};
         const fail = (code) => reply({ ok: false, error: code, message: ERRORS[code] });
         if (!buckets[bucket]()) {
-          if (bucket !== 'state') fail('RATE_LIMITED');
+          if (bucket !== 'state' && bucket !== 'units') fail('RATE_LIMITED');
           return;
         }
         try {
@@ -299,12 +316,28 @@ export function createGameServer({
     // Host mengakhiri sesi (mis. FREE RIDE) dan membawa semua kembali ke lobby.
     hostOnly(C.returnToLobby, (_, { room, reply, fail }) => {
       if (room.status === 'lobby') return fail('WRONG_STATE');
-      games.close(room);
-      broadcastRoom(room);
+      if (!games.stopMatch(room)) {
+        games.close(room);
+        broadcastRoom(room);
+      }
       reply({ ok: true });
     });
 
     member(C.playerInput, 'state', (data, { room, player }) => games.handleState(room, player, data, Date.now()));
+
+    member(C.pursuitEvent, 'event', (data, { room, player, reply }) => reply(games.pursuitAction(room, player, data)));
+
+    member(C.pursuitPickup, 'action', (data, { room, player, reply }) => reply(games.pursuitPickup(room, player, data?.dropId)));
+
+    member(C.pursuitEnd, 'action', (data, { room, player, reply, fail }) => {
+      const result = games.pursuitEnd(room, player, data?.cause);
+      if (!result) return fail('WRONG_STATE');
+      reply({ ok: true, result });
+    });
+
+    member(C.pursuitUnits, 'units', (data, { room, player }) => games.relayUnits(room, player, socket, data));
+
+    on(C.leaderboard, 'sync', (_, { reply }) => reply({ ok: true, entries: leaderboard.top() }));
 
     on(C.timeSync, 'sync', (_, { reply }) => reply({ ok: true, serverTime: Date.now() }));
 
@@ -357,9 +390,10 @@ export function createGameServer({
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const server = createGameServer();
+  const server = createGameServer({ leaderboardFile: process.env.LEADERBOARD_FILE || DEFAULT_LEADERBOARD });
   server.listen().then((port) => {
     console.log(`Server multiplayer REAL DRIVE 3D aktif di port ${port}`);
+    setImmediate(megaWorld); // siapkan dunia Extreme Pursuit agar pertandingan pertama tidak tersendat
     if (process.env.CLIENT_ORIGIN) console.log(`Asal yang diizinkan: ${process.env.CLIENT_ORIGIN}`);
     else if (process.env.NODE_ENV === 'production') console.log('Hanya halaman dari alamat server ini yang boleh tersambung.');
     else console.log('CLIENT_ORIGIN belum diatur (mode pengembangan menerima semua asal).');

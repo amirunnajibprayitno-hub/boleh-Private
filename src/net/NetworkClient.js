@@ -136,4 +136,10 @@ export class NetworkClient {
   send(event, data) {
     this.socket?.volatile.emit(event, data);
   }
+
+  // Tanpa balasan tetapi tidak volatile: untuk pesan yang menyusul paket posisi di frame yang sama,
+  // karena paket volatile kedua akan selalu terbuang. Tidak diantre saat terputus.
+  post(event, data) {
+    if (this.socket?.connected) this.socket.emit(event, data);
+  }
 }

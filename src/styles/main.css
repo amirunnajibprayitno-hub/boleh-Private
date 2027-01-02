@@ -268,3 +268,13 @@ button:focus-visible {
     transition-duration: 0.01s;
   }
 }
+
+/* Layar HP yang pendek: tombol jeda disusun dua kolom agar semuanya terlihat. */
+@media (orientation: landscape) and (max-height: 430px) {
+  .screen-pause .panel.narrow { display: grid; grid-template-columns: 1fr 1fr; width: min(480px, calc(100% - 24px)); }
+  .screen-pause .panel h2,
+  .screen-pause .pause-note,
+  .screen-pause .btn.primary { grid-column: 1 / -1; }
+  .screen-pause .btn { font-size: 16px; letter-spacing: 1px; padding: 4px 8px; }
+  .screen-pause [hidden] { display: none; }
+}

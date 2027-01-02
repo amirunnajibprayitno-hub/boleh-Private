@@ -38,7 +38,11 @@ export class MultiplayerMenu {
               <button data-action="tab" data-value="join">JOIN ROOM</button>
             </div>
             <div class="mp-form" data-form="create">
-              <span>Peta</span>${segments('mapId', Object.entries(MAPS).map(([id, m]) => [id, m.name]), 'mountain')}
+              <span>Peta</span>
+              <div>
+                ${segments('mapId', Object.entries(MAPS).filter(([, m]) => !m.soloOnly).map(([id, m]) => [id, m.name]), 'mountain')}
+                <b class="mp-fixed-map" hidden>${MAPS.mega.name} (8 × 8 km)</b>
+              </div>
               <span>Mode</span>${segments('mode', Object.entries(MULTI_MODES), 'race')}
               <span>Maks. pemain</span>
               <div class="stepper">
@@ -73,6 +77,10 @@ export class MultiplayerMenu {
       choose: (value, button) => {
         this.form[button.parentElement.dataset.group] = value;
         for (const other of button.parentElement.children) other.classList.toggle('selected', other === button);
+        // Extreme Pursuit punya peta sendiri.
+        const pursuit = this.form.mode === 'pursuit';
+        this.element.querySelector('[data-group="mapId"]').hidden = pursuit;
+        this.element.querySelector('.mp-fixed-map').hidden = !pursuit;
       },
       max: (step) => {
         const next = this.form.maxPlayers + Number(step);

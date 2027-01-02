@@ -20,7 +20,9 @@ export const DEFAULT_DATA = Object.freeze({
     cameraHeight: 1,
     showFps: false
   },
-  records: { timetrial: null, race: null, mountain_timetrial: null, mountain_race: null }
+  records: { timetrial: null, race: null, mountain_timetrial: null, mountain_race: null },
+  // Rekor Extreme Pursuit dan 10 skor teratas di perangkat ini.
+  pursuit: { score: 0, time: 0, combo: 0, level: 0, drift: 0, board: [] }
 });
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -34,8 +36,8 @@ function sanitize(raw) {
   if (!raw || typeof raw !== 'object') return data;
   data.coins = Math.floor(num(raw.coins, 0, 1e9, 0));
   if (typeof raw.selectedCar === 'string') data.selectedCar = raw.selectedCar;
-  data.mode = oneOf(raw.mode, ['free', 'timetrial', 'race'], null);
-  data.selectedMap = oneOf(raw.selectedMap, ['city', 'mountain'], 'city');
+  data.mode = oneOf(raw.mode, ['free', 'timetrial', 'race', 'pursuit'], null);
+  data.selectedMap = oneOf(raw.selectedMap, ['city', 'mountain', 'mega'], 'city');
   if (typeof raw.playerName === 'string') data.playerName = raw.playerName.slice(0, 16);
   if (typeof raw.serverUrl === 'string') data.serverUrl = raw.serverUrl.slice(0, 200);
   if (Number.isInteger(raw.carColor) && raw.carColor >= 0 && raw.carColor <= 0xffffff) data.carColor = raw.carColor;
@@ -51,6 +53,15 @@ function sanitize(raw) {
   d.cameraDistance = num(s.cameraDistance, 0.7, 1.5, 1);
   d.cameraHeight = num(s.cameraHeight, 0.7, 1.5, 1);
   d.showFps = s.showFps === true;
+  const p = raw.pursuit || {};
+  for (const key of ['score', 'time', 'combo', 'level', 'drift']) data.pursuit[key] = num(p[key], 0, 1e9, 0);
+  if (Array.isArray(p.board)) {
+    data.pursuit.board = p.board
+      .filter((e) => e && [e.score, e.time, e.level].every((v) => Number.isFinite(v) && v >= 0))
+      .map((e) => ({ score: e.score, time: e.time, level: e.level }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 10);
+  }
   for (const mode of Object.keys(data.records)) {
     const rec = raw.records?.[mode];
     if (rec && Number.isFinite(rec.time) && rec.time > 0) {
@@ -106,6 +117,24 @@ export class StorageManager {
   reset() {
     this.data = clone(DEFAULT_DATA);
     this.save();
+  }
+
+  // Menyimpan hasil Extreme Pursuit. Mengembalikan rekor yang pecah dan peringkat di papan skor.
+  submitPursuit({ score, time, bestCombo, level, bestDrift }) {
+    const best = this.data.pursuit;
+    const values = { score, time, combo: bestCombo, level, drift: bestDrift };
+    const flags = {};
+    for (const [key, value] of Object.entries(values)) {
+      flags[key] = value > best[key];
+      if (flags[key]) best[key] = value;
+    }
+    const entry = { score, time, level };
+    best.board.push(entry);
+    best.board.sort((a, b) => b.score - a.score);
+    best.board.length = Math.min(best.board.length, 10);
+    const index = best.board.indexOf(entry);
+    this.save();
+    return { flags, place: index < 0 ? null : index + 1, board: best.board };
   }
 
   // Mengembalikan true bila waktu ini menjadi rekor baru.

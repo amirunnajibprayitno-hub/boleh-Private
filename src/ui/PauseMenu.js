@@ -11,18 +11,20 @@ export class PauseMenu {
         <button class="btn" data-action="garage">GARASI</button>
         <button class="btn" data-action="settings">PENGATURAN</button>
         <button class="btn" data-action="lobby" hidden>SEMUA KE LOBBY</button>
+        <button class="btn" data-action="surrender" hidden>MENYERAH (LIHAT HASIL)</button>
         <button class="btn ghost" data-action="menu">KEMBALI KE MENU</button>
       </div>`);
     bindActions(this.element, actions);
   }
 
-  configure({ online, host }) {
+  configure({ online, host, pursuit = false }) {
     const q = (s) => this.element.querySelector(s);
     q('h2').textContent = online ? 'MENU' : 'JEDA';
     q('.pause-note').hidden = !online;
     q('[data-action="restart"]').hidden = online;
     q('[data-action="garage"]').hidden = online;
     q('[data-action="lobby"]').hidden = !(online && host);
+    q('[data-action="surrender"]').hidden = !pursuit;
     q('[data-action="menu"]').textContent = online ? 'KELUAR DARI ROOM' : 'KEMBALI KE MENU';
   }
 

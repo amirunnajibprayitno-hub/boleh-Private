@@ -129,7 +129,7 @@ async def main():
         # Pilih peta lewat UI.
         await tap(".screen-menu [data-action='maps']")
         cards = await page.locator(".screen-maps.active .map-card, .active .map-card").count()
-        check("Halaman pilih map menampilkan dua peta", cards == 2, str(cards))
+        check("Halaman pilih map (solo) menampilkan tiga peta", cards == 3, str(cards))
         loaded = await js("""() => [...document.querySelectorAll('.map-card img')]
             .every((img) => img.complete && img.naturalWidth > 0)""")
         check("Gambar pratinjau peta termuat", loaded)

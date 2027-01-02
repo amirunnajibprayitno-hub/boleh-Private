@@ -22,6 +22,11 @@ export class CarController {
       this.emit('message', 'Mobil keluar area, dikembalikan ke jalan');
       return;
     }
+    if (this.collision.waterAt?.(physics.x, physics.z, physics.y)) {
+      this.reset();
+      this.emit('message', 'Mobil tercebur, dikembalikan ke jalan');
+      return;
+    }
     const pushing = !locked && (command.throttle > 0 || command.brake > 0);
     this.stuckTime = pushing && physics.speed < 0.8 ? this.stuckTime + dt : 0;
     if (this.stuckTime > 2.5) {
@@ -32,8 +37,8 @@ export class CarController {
 
   reset() {
     const p = this.car.physics;
-    const pose = this.collision.nearestRoadPose(p.x, p.z, p.yaw);
-    this.car.place(pose.x, pose.z, pose.yaw, this.collision);
+    const pose = this.collision.nearestRoadPose(p.x, p.z, p.yaw, p.y);
+    this.car.place(pose.x, pose.z, pose.yaw, this.collision, pose.y ?? 0);
     this.stuckTime = 0;
     this.emit('reset');
   }
